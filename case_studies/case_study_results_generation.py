@@ -13,28 +13,31 @@ from pathlib import Path
 
 import numpy as np
 
-from ctmc_modules.plotting_config import (
-    PLOTS_ROOT_DIR,
-    TEXTWIDTH_IN,
-    FONT_SIZE,
-    TICK_FONT_SIZE
-)
-
 from ctmc_modules.functions import (
     lams_idx_to_gen_pos,
     get_default_rw_initial_config,
     get_rw_all_state_p_initial_config,
     get_p_q_from_lam_col_name,
     make_true_rates_dataframe,
-    get_latex_rate_symbol,
-    map_num_to_letter,
-    apply_font_sizes,
     run_particle_filter
 )
 
 from ctmc_modules.ctmc_ssms import (
     CTMC,
     GP_CTMC
+)
+
+from plotting_modules.plotting_config import (
+    PLOTS_ROOT_DIR,
+    TEXTWIDTH_IN,
+    FONT_SIZE,
+    TICK_FONT_SIZE
+)
+
+from plotting_modules.plotting_helper_functions import (
+    get_latex_rate_symbol,
+    map_num_to_letter,
+    apply_font_sizes
 )
 
 from true_rates_data_simulation.true_rates_simulation_functions import (

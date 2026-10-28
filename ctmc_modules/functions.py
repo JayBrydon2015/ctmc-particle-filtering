@@ -20,7 +20,7 @@ from particles.collectors import Moments
 from particles import distributions as dists
 
 
-#### CTMC, SSM, and PF FUNCTIONS ####
+#### CTMC SSM HELPER & PF FUNCTIONS ####
 
 
 def get_gamma_params_from_mean_var(mean, var):
@@ -111,6 +111,18 @@ def gen_pos_to_lams_idx(p: int, q: int, n: int):
     return lam_idx
 
 
+def get_rates_of_interest_ehrenfest(M: int):
+    """ Returns a list of (p, q) pairs indicating the rates of interest
+        in an ehrenfest CTMC.
+    """
+    rates_of_interest = []
+    for i in range(1, M+1):
+        rates_of_interest.append((i, i+1))
+        rates_of_interest.append((i+1, i))
+    rates_of_interest.sort()
+    return rates_of_interest
+
+
 def get_default_rw_initial_config(n: int, J: int):
     """ The random walkers are initialised approximately uniformly around
         the continuous-time Markov chain.
@@ -195,7 +207,8 @@ def run_particle_filter(*,
         N,
         k_series,
         exp_X: bool = False,
-        qs = None
+        qs = None,
+        also_return_pf_boot: bool = False,
     ):
     
     """
@@ -220,6 +233,7 @@ def run_particle_filter(*,
         Gaussian process runs.
     qs: NumPy ndarray of shape (Q,) containing Q quantiles to compute, each
         between 0 and 1.
+    also_return_pf_boot: True if also returning pf_boot; False otherwise.
     """
     
     if qs is None:
@@ -242,10 +256,14 @@ def run_particle_filter(*,
     
     #### Store lambda particles and weights in an xarray.Dataset ####
     
-    lams_gen_positions = [
-        lams_idx_to_gen_pos(i, ctmc_ssm.n)
-        for i in range(ctmc_ssm.num_lams)
-    ]
+    if ctmc_ssm.rates_of_interest is None:
+        lams_gen_positions = [
+            lams_idx_to_gen_pos(i, ctmc_ssm.n)
+            for i in range(ctmc_ssm.num_lams)
+        ]
+    else:
+        lams_gen_positions = ctmc_ssm.rates_of_interest
+    
     lam_names = [f"L_{p}_{q}" for p, q in lams_gen_positions]
     
     ds_boot = xr.Dataset({
@@ -298,7 +316,44 @@ def run_particle_filter(*,
         output_dtypes=[float],
     ).assign_coords(quantile=qs).rename("Bootstrap PF Quantiles")
     
-    return ds_boot
+    return ds_boot, pf_boot if also_return_pf_boot else ds_boot
+
+
+def run_particle_smoother(
+        pf, N_smooth: int = 1000, quantiles=None, lam_coords=None
+    ):
+    """
+    Runs the O(N_smooth) MCMC backward sampling particle smoother.
+    Returns the smooth trajectories and quantiles.
+    """
+    
+    if quantiles is None:
+        quantiles = np.array([0.05, 0.50, 0.95])
+    
+    print("Beginning particle smoother.")
+    smooth_trajectories = pf.hist.backward_sampling_mcmc(N_smooth)
+    print("Particle smoother finished.")
+    print()
+    
+    smooth_quantiles = np.array([
+        np.quantile(x, quantiles, axis=0)
+        for x in smooth_trajectories
+    ]).transpose(0, 2, 1)
+    
+    # Return as xr.DataArray if lam_coords provided
+    if lam_coords is not None:
+        smooth_quantiles = xr.DataArray(
+            smooth_quantiles,
+            dims=("k", "lam", "quantile"),
+            coords={
+                "k": np.arange(smooth_quantiles.shape[0]),
+                "lam": lam_coords,
+                "quantile": quantiles
+            },
+            name="Smoothing quantiles"
+        )
+    
+    return smooth_trajectories, smooth_quantiles
 
 
 def get_p_q_from_lam_col_name(lam_col: str):
@@ -307,7 +362,12 @@ def get_p_q_from_lam_col_name(lam_col: str):
     return int(p), int(q)
 
 
-def make_true_rates_dataframe(*, true_rates, n):
+def make_true_rates_dataframe(*,
+        true_rates: list,
+        n: int,
+        lams_gen_positions: list = None
+    ):
+    
     """
     Creates a pandas data frame storing the true transition rates. The columns
     of the data frame refer to each of the transition rates and each column's
@@ -326,14 +386,20 @@ def make_true_rates_dataframe(*, true_rates, n):
         is the maximum number of transition rates in a continuous-time
         Markov chain with n states.
     n: number of states in the continuous-time Markov chain.
+    lams_gen_positions: a list containing (p, q) pairs indicating particular
+        transition rates of interest. If None, is computed automatically
+        (all possible transition rates are considered).
     """
     
-    num_rates = n * (n - 1)
-    
-    lams_gen_positions = [
-        lams_idx_to_gen_pos(i, n)
-        for i in range(num_rates)
-    ]
+    if lams_gen_positions is None:
+        num_rates = n * (n - 1)
+        lams_gen_positions = [
+            lams_idx_to_gen_pos(i, n)
+            for i in range(num_rates)
+        ]
+    else:
+        # Incase not sorted
+        lams_gen_positions.sort()
     
     true_rates_df = pd.DataFrame(
         np.stack([true_rates_i.reshape(-1) for true_rates_i in true_rates]),
@@ -341,44 +407,5 @@ def make_true_rates_dataframe(*, true_rates, n):
     )
     
     return true_rates_df
-
-
-#### PLOTTING FUNCTIONS ####
-
-
-def get_latex_rate_symbol(p, q):
-    """ Returns the correct symbol for the corresponding (p, q).
-        Returns symbol or expression as a LaTeX math expression.
-        Also returns the name of the rate, L_p_q, that could be
-        used in the image file's name, for example.
-    """
-    return f"$\\lambda^{{{p} \\to {q}}}$", f"L_{p}_{q}"
-
-
-def map_num_to_letter(num: int) -> str:
-    """ Maps 0 to 'A', 1 to 'B', 2 to 'C', up to 25 to 'Z'. """
-    if 0 <= num <= 25:
-        return chr(65 + num)
-    raise ValueError("Input must be between 0 and 25 inclusive.")
-
-
-def apply_font_sizes(fig, font_size, tick_font_size):
-    """ Given fig, change all its font sizes according to
-        font_size and tick_font_size.
-    """
-    for ax in fig.axes:
-        ax.title.set_fontsize(font_size)
-        ax.xaxis.label.set_fontsize(font_size)
-        ax.yaxis.label.set_fontsize(font_size)
-        ax.tick_params(axis="both", labelsize=tick_font_size)
-
-        ax.xaxis.get_offset_text().set_fontsize(tick_font_size)
-        ax.yaxis.get_offset_text().set_fontsize(tick_font_size)
-
-        legend = ax.get_legend()
-        if legend is not None:
-            for text in legend.get_texts():
-                text.set_fontsize(font_size)
-            legend.get_title().set_fontsize(font_size)
 
 
