@@ -4,7 +4,7 @@ channels:
   - defaults
 
 dependencies:
-  - python
+  - python=3.14
   - numpy
   - xarray
   - pandas
@@ -13,7 +13,6 @@ dependencies:
   - statsmodels
   - matplotlib
   - seaborn
-  - spyder
 
   - pip:
       - git+https://github.com/JayBrydon2015/particles.git
