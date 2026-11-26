@@ -12,7 +12,7 @@ Functions to simulate true rates over time.
 import numpy as np
 from scipy.special import expit
 
-from ctmc_modules.functions import gen_pos_to_lams_idx, gen_to_lams
+from ctmc_modules.functions import gen_pos_to_lams_idx
 
 
 #### CONSTANT RATES ####
@@ -56,7 +56,7 @@ def simulate_rates_cs1(*, K, epsilon=1, delta=1, phi=4):
     return [ lams_k for _ in range(K+1) ]
 
 
-#### SINUSOIDAL RATES (USED IN CASE STUDY #2) ####
+#### CASE STUDY #2: SINUSOIDAL RATES ####
 
 
 def simulate_sine_rates_n2(*, K, phi=None, a=None, b=None, s=None):
@@ -168,76 +168,4 @@ def simulate_rates_cs4(K: int):
         true_rates.append(true_rates_k.reshape(1, -1))
     
     return true_rates
-
-
-#### PAPER: SIGMOID & ABRUPT CHANGE COMBINED ####
-
-
-def simulate_sigmoid_and_abrupt_rates(*,
-        K,
-        a1=2, b1=4, s=15, # Sigmoid rate L_1_2
-        a2=1, b2=20 # Abrupt change rate L_2_1
-    ):
-    return [
-        np.array([
-            sigmoid(k, a1, b1, K/2, s/K),
-            sudden_jump_function(k, a2, b2, K/2)
-        ]).reshape(1, -1)
-        for k in range(K+1)
-    ]
-    
-
-
-#### PAPER: EHRENFEST MODEL ####
-
-
-def simulate_ehrenfest_rates(
-        get_a_to_b_rate, get_b_to_a_rate, M: int, K: int
-    ):
-    
-    n = M + 1
-    true_rates = []
-    
-    for k in range(K+1):
-        
-        A_k = np.zeros((n, n))
-        
-        for i in range(n): # i = 0, 1, ..., M
-            if i >= 1:
-                A_k[i, i-1] = i * get_a_to_b_rate(k, K)
-            if i < M:
-                A_k[i, i+1] = (M-i) * get_b_to_a_rate(k, K)
-        
-        true_rates.append(
-            gen_to_lams(A_k).reshape(1, -1)
-        )
-    
-    return true_rates
-
-
-def simulate_ehrenfest_rates_v2(
-        get_a_to_b_rate, get_b_to_a_rate, M: int, K: int, omega
-    ):
-    
-    n = M + 1
-    true_rates = []
-    
-    for k in range(K+1):
-        
-        A_k = np.zeros((n, n))
-        
-        for i in range(n): # i = 0, 1, ..., M
-            if i >= 1:
-                A_k[i, i-1] = i * get_a_to_b_rate(k, K, omega[0])
-            if i < M:
-                A_k[i, i+1] = (M-i) * get_b_to_a_rate(k, K, omega[1])
-        
-        true_rates.append(
-            gen_to_lams(A_k).reshape(1, -1)
-        )
-    
-    return true_rates
-    
-
-
 

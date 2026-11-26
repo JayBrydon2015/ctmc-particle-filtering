@@ -4,7 +4,7 @@
 
 Bootstrap PF for inferring rates of the CTMC in Case Study #4.
 
-In this case study, the CMTC is high-dimensional as it has 5 states.
+In this case study, the CMTC is high-dimensional with having 5 states.
 
 """
 

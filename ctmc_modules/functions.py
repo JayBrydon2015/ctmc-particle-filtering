@@ -86,23 +86,18 @@ def gen_pos_to_lams_idx(p: int, q: int, n: int):
         
         States p and q are numbered from 1 to n.
     """
-
+    
     if not (1 <= p <= n and 1 <= q <= n):
         raise ValueError(
             f"p and q must both be between 1 and {n}. "
             f"Got p={p}, q={q}."
         )
-
+    
     if p == q:
-        raise ValueError(
-            "p and q must be different because self-transition "
-            "rates are not included."
-        )
-
-    # Starting index of the block corresponding to p
+        raise ValueError("p and q must be different.")
+    
     lam_idx = (p - 1) * (n - 1)
-
-    # Position of q within that block, accounting for the missing p -> p
+    
     if q < p:
         lam_idx += q - 1
     else:
@@ -111,16 +106,10 @@ def gen_pos_to_lams_idx(p: int, q: int, n: int):
     return lam_idx
 
 
-def get_rates_of_interest_ehrenfest(M: int):
-    """ Returns a list of (p, q) pairs indicating the rates of interest
-        in an ehrenfest CTMC.
-    """
-    rates_of_interest = []
-    for i in range(1, M+1):
-        rates_of_interest.append((i, i+1))
-        rates_of_interest.append((i+1, i))
-    rates_of_interest.sort()
-    return rates_of_interest
+def get_p_q_from_lam_col_name(lam_col: str):
+    """ Given L_p_q, returns p and q as integers. """
+    p, q = lam_col.split("_")[1:]
+    return int(p), int(q)
 
 
 def get_default_rw_initial_config(n: int, J: int):
@@ -144,22 +133,24 @@ def compute_transition_prob_matrix(lams, n: int, delta_t: float):
     return expm(delta_t * lams_to_gen(lams))
 
 
-def get_cat_dist(P_mat, y_i):
+def get_cat_dist(P_k, y_i):
     """ Returns the categorical distribution for a particular
         random walker (and for every particle).
     """
-    return dists.Categorical(P_mat[:, y_i])
+    return dists.Categorical(P_k[:, y_i])
 
 
 def compute_weighted_mean_var(x, lw):
     """ Computes the weighted mean and variance along axis 0 of x.
         lw is the log-weights, which need to be transformed and normalised.
         
-        --- Inputs ---
+        Inputs
+        ------
         x: ndarray of shape (N, L)
         lw: ndarray of shape (N,)
         
-        --- Outputs ---
+        Outputs
+        -------
         mean: ndarray of shape (L,)
         var: ndarray of shape (L,)
         
@@ -182,7 +173,8 @@ def weighted_quantile(values, weights, quantiles):
         from the values and weights, and the requested quantiles are obtained
         by linearly interpolating its inverse.
     
-        -- Inputs --
+        Inputs
+        ------
         values: (N,)
             Values for which to calculate the weighted quantiles.
         weights: (N,)
@@ -221,13 +213,9 @@ def run_particle_filter(*,
     Inputs
     ------
     ctmc_ssm: continuous-time Markov chain state-space model as a Python
-        object.
+        object (see ctmc_modules.ctmc_ssms).
     data: a list of length K+1 containing the data/observations.
     N: number of particles in the particle filter.
-    lam_names: ["L_1_2", "L_1_3", ..., f"L_{n_{n-1}"], where f"L_{p}_{q}"
-        refers to the transition rate from states p to q and n is the number
-        of states in the continuous-time Markov chain. Note that p != q.
-        See docstring in make_true_rates_dataframe for more details.
     k_series: [0, 1, 2, ..., K-1, K], a list, NumPy 1D ndarray, etc.
     exp_X: if True, exponentiate the particles' values. Done so with the
         Gaussian process runs.
@@ -256,14 +244,8 @@ def run_particle_filter(*,
     
     #### Store lambda particles and weights in an xarray.Dataset ####
     
-    if ctmc_ssm.rates_of_interest is None:
-        lams_gen_positions = [
-            lams_idx_to_gen_pos(i, ctmc_ssm.n)
-            for i in range(ctmc_ssm.num_lams)
-        ]
-    else:
-        lams_gen_positions = ctmc_ssm.rates_of_interest
-    
+    n = ctmc_ssm.n
+    lams_gen_positions = [lams_idx_to_gen_pos(i, n) for i in range(n*(n-1))]
     lam_names = [f"L_{p}_{q}" for p, q in lams_gen_positions]
     
     ds_boot = xr.Dataset({
@@ -316,50 +298,10 @@ def run_particle_filter(*,
         output_dtypes=[float],
     ).assign_coords(quantile=qs).rename("Bootstrap PF Quantiles")
     
-    return ds_boot, pf_boot if also_return_pf_boot else ds_boot
-
-
-def run_particle_smoother(
-        pf, N_smooth: int = 1000, quantiles=None, lam_coords=None
-    ):
-    """
-    Runs the O(N_smooth) MCMC backward sampling particle smoother.
-    Returns the smooth trajectories and quantiles.
-    """
-    
-    if quantiles is None:
-        quantiles = np.array([0.05, 0.50, 0.95])
-    
-    print("Beginning particle smoother.")
-    smooth_trajectories = pf.hist.backward_sampling_mcmc(N_smooth)
-    print("Particle smoother finished.")
-    print()
-    
-    smooth_quantiles = np.array([
-        np.quantile(x, quantiles, axis=0)
-        for x in smooth_trajectories
-    ]).transpose(0, 2, 1)
-    
-    # Return as xr.DataArray if lam_coords provided
-    if lam_coords is not None:
-        smooth_quantiles = xr.DataArray(
-            smooth_quantiles,
-            dims=("k", "lam", "quantile"),
-            coords={
-                "k": np.arange(smooth_quantiles.shape[0]),
-                "lam": lam_coords,
-                "quantile": quantiles
-            },
-            name="Smoothing quantiles"
-        )
-    
-    return smooth_trajectories, smooth_quantiles
-
-
-def get_p_q_from_lam_col_name(lam_col: str):
-    """ Given L_p_q, returns p and q as integers. """
-    p, q = lam_col.split("_")[1:]
-    return int(p), int(q)
+    if also_return_pf_boot:
+        return ds_boot, pf_boot
+    else:
+        return ds_boot
 
 
 def make_true_rates_dataframe(*,

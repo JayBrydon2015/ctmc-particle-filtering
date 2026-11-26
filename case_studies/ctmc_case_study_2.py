@@ -4,20 +4,19 @@
 
 Bootstrap PF for inferring rates of the CTMC in Case Study #2.
 
-In this case study, the transition rates under sinusoidal evolution over
-time.
+In this case study, the transition rates undergo sinusoidal evolution.
 
 """
 
 
-###### CONSTANTS ######
+#### CONSTANTS ####
 
 N_L = 50000
 t_K = 3 # What t_K should be
 generate_true_rates_plot = True
 
 
-###### IMPORTS ######
+#### IMPORTS ####
 
 from case_studies.case_study_results_generation import (
     generate_group_plots_for_case_study,

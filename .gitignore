@@ -1,5 +1,6 @@
 .spyproject/
 __pycache__/
 .ipynb_checkpoints/
+
 generated_plots/
 old_unused_code/

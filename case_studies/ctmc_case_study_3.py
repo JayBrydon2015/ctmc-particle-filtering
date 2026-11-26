@@ -5,7 +5,7 @@
 Bootstrap PF for inferring rates of the CTMC in Case Study #3.
 
 In this case study, the transition rates are piecewise-constant and undergo
-and abrupt change.
+an abrupt change.
 
 """
 

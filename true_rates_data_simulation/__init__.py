@@ -1,6 +1,8 @@
+# -*- coding: utf-8 -*-
+
 """
 
-Functions to simulate the true rates over time.
+Simulation of the true rates and data.
 
 """
 
