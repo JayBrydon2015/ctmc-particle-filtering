@@ -13,6 +13,6 @@ dependencies:
   - statsmodels
   - matplotlib
   - seaborn
-
+  - pip
   - pip:
       - git+https://github.com/JayBrydon2015/particles.git

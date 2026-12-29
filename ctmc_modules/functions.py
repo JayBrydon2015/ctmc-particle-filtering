@@ -140,32 +140,6 @@ def get_cat_dist(P_k, y_i):
     return dists.Categorical(P_k[:, y_i])
 
 
-def compute_weighted_mean_var(x, lw):
-    """ Computes the weighted mean and variance along axis 0 of x.
-        lw is the log-weights, which need to be transformed and normalised.
-        
-        Inputs
-        ------
-        x: ndarray of shape (N, L)
-        lw: ndarray of shape (N,)
-        
-        Outputs
-        -------
-        mean: ndarray of shape (L,)
-        var: ndarray of shape (L,)
-        
-        Returns the tuple (mean, var)
-    """
-    lw[np.isnan(lw)] = -np.inf
-    m = lw.max()
-    w = np.exp(lw - m)
-    s = w.sum()
-    W = w / s
-    mean = (W[:, None] * x).sum(axis=0)
-    var = (W[:, None] * (x - mean)**2).sum(axis=0)
-    return mean, var
-
-
 def weighted_quantile(values, weights, quantiles):
     """ Calculates weighted quantiles using linear interpolation.
     
